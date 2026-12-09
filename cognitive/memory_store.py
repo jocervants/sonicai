@@ -10,6 +10,7 @@ and testable, not simulated.
 from __future__ import annotations
 
 import json
+import os
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -28,7 +29,8 @@ class MemoryRecord:
 
     @classmethod
     def from_dict(cls, d: dict) -> "MemoryRecord":
-        return cls(**d)
+        known = set(cls.__dataclass_fields__)
+        return cls(**{k: v for k, v in d.items() if k in known})
 
 class MemoryStore:
     """
@@ -129,10 +131,22 @@ class MemoryStore:
             return
         payload = {k: r.to_dict() for k, r in self._records.items()}
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        self._path.write_text(
+        tmp = self._path.with_suffix(self._path.suffix + ".tmp")
+        tmp.write_text(
             json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
         )
+        os.replace(tmp, self._path)
 
     def _load(self) -> None:
-        payload = json.loads(self._path.read_text(encoding="utf-8"))
-        self._records = {k: MemoryRecord.from_dict(v) for k, v in payload.items()}
+        try:
+            payload = json.loads(self._path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            backup = self._path.with_suffix(self._path.suffix + ".corrupt")
+            os.replace(self._path, backup)
+            self._records = {}
+            return
+        self._records = {
+            k: MemoryRecord.from_dict(v)
+            for k, v in payload.items()
+            if isinstance(v, dict)
+        }

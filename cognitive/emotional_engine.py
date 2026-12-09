@@ -41,9 +41,10 @@ class EmotionalEngine:
     vector; `arc()` returns the intensity curve the solver should target.
     """
 
-    def __init__(self, decay: float = 0.85):
+    def __init__(self, decay: float = 0.85, max_history: int = 10_000):
         self.state = EmotionVector()
         self.decay = decay
+        self.max_history = max_history
         self._history: list[float] = []
 
     def step(self, intensity: float, valence: float = 0.0) -> EmotionVector:
@@ -70,6 +71,8 @@ class EmotionalEngine:
 
         self._clamp()
         self._history.append(intensity)
+        if len(self._history) > self.max_history:
+            del self._history[: len(self._history) - self.max_history]
         return self.state
 
     def arc(self) -> list[float]:

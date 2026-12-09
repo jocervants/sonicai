@@ -46,6 +46,27 @@ def test_climax_count_enforced():
     with pytest.raises(SolverError):
         NarrativeSolver(g).solve()
 
+def test_duplicate_causal_edges_do_not_break_toposort():
+    g = NarrativeGraph(title="Duplicated edges")
+    g.add(_scene("s1", SceneType.SETUP, intensity=0.2))
+    g.add(_scene("s2", SceneType.RISING, intensity=0.5, requires=["s1", "s1"]))
+    g.add(_scene("s3", SceneType.CLIMAX, intensity=0.9, requires=["s2"]))
+    g.add(_scene("s4", SceneType.RESOLUTION, intensity=0.3, requires=["s3"]))
+    ordered = NarrativeSolver(g).solve()
+    assert [s.scene_id for s in ordered] == ["s1", "s2", "s3", "s4"]
+
+def test_self_require_is_a_cycle():
+    g = NarrativeGraph(title="Self cycle")
+    g.add(_scene("s1", SceneType.SETUP, intensity=0.2, requires=["s1"]))
+    g.add(_scene("s2", SceneType.CLIMAX, intensity=0.9))
+    g.add(_scene("s3", SceneType.RESOLUTION, intensity=0.3))
+    with pytest.raises(SolverError):
+        NarrativeSolver(g).solve()
+
+def test_scene_intensity_is_clamped():
+    s = Scene(scene_id="x", title="x", scene_type=SceneType.RISING, intensity=5.0)
+    assert s.intensity == 1.0
+
 def test_to_json_roundtrip():
     g = _valid_graph()
     ordered = NarrativeSolver(g).solve()
