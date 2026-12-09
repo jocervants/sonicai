@@ -11,10 +11,30 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Optional
+
+_TOKEN_RE = re.compile(r"[\wáéíóúüñ]+", re.UNICODE)
+
+_STOPWORDS = frozenset({
+    "de", "la", "el", "los", "las", "un", "una", "unos", "unas", "y", "o",
+    "en", "con", "por", "para", "del", "al", "que", "se", "su", "sus",
+    "the", "a", "an", "of", "in", "on", "at", "to", "and", "or", "is",
+    "was", "were", "it", "its", "this", "that", "with", "for", "as",
+})
+
+
+def _tokenize(text: str) -> set[str]:
+    """Lowercase, strip punctuation, drop stopwords and single chars."""
+    return {
+        t
+        for t in _TOKEN_RE.findall(text.lower())
+        if len(t) > 1 and t not in _STOPWORDS
+    }
+
 
 @dataclass
 class MemoryRecord:
@@ -87,7 +107,7 @@ class MemoryStore:
         tags: Optional[list[str]] = None,
         top_k: int = 5,
     ) -> list[MemoryRecord]:
-        q_tokens = set(query.lower().split())
+        q_tokens = _tokenize(query)
         scored: list[tuple[float, MemoryRecord]] = []
         now = time.time()
 
@@ -109,7 +129,7 @@ class MemoryStore:
     # Internals
 
     def _score(self, rec: MemoryRecord, q_tokens: set[str], now: float) -> float:
-        text_tokens = set(rec.value.lower().split()) | set(rec.key.lower().split())
+        text_tokens = _tokenize(rec.value) | _tokenize(rec.key)
         overlap = len(q_tokens & text_tokens) / max(len(q_tokens), 1)
         recency = 1.0 / (1.0 + (now - rec.timestamp) / 86_400)  # days decay
         return 0.6 * overlap + 0.25 * rec.importance + 0.15 * recency

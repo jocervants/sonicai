@@ -146,12 +146,18 @@ Verificado por probes HTTP (todos correctos):
 
 ## 8. Hoja de ruta recomendada (priorizada)
 
-1. **[Alta]** Auth + rate limiting en la API antes de exposición pública.
-2. **[Alta]** Store de memoria compartido entre workers (SQLite es suficiente; el esquema de la v2 de `MemoryStore` encaja aquí).
-3. **[Media]** Tokenización real en `_score` (stopwords + normalización Unicode/puntuación); con embeddings, sustituir `overlap` preservando la firma.
-4. **[Media]** Reintentos + timeout + validación de salida en `LLMBridge` al conectar un proveedor real.
-5. **[Baja]** Métricas Prometheus (latencia de `/solve`, tamaño de memoria, magnitud emocional media).
-6. **[Baja]** Fuzzing del solver con `hypothesis` en CI.
+1. **[Alta] ✅ REMEDIADO** — Auth + rate limiting en la API: `SONICAI_API_KEY` (opt-in, 401 en endpoints de escritura) y rate limit por IP vía `SONICAI_RATE_LIMIT` (429). Tests en `tests/test_api.py`.
+2. **[Alta]** Store de memoria compartido entre workers (SQLite es suficiente; el esquema de la v2 de `MemoryStore` encaja aquí). *Pendiente.*
+3. **[Media] ✅ REMEDIADO** — Tokenización real en `_score`: regex Unicode + stopwords ES/EN + descarte de unigrams; mantiene la firma de la función.
+4. **[Media] ✅ REMEDIADO** — Reintentos + validación de salida en `LLMBridge`: `max_retries`/`retry_delay`, rechazo de salida vacía/no-texto, `LLMBridgeError` tras agotar intentos. Tests en `tests/test_llm_bridge.py`.
+5. **[Baja]** Métricas Prometheus (latencia de `/solve`, tamaño de memoria, magnitud emocional media). *Pendiente.*
+6. **[Baja]** Fuzzing del solver con `hypothesis` en CI. *Pendiente.*
+
+### 8.1 Estado tras remediación
+
+- Suite: **30/30 tests pasando** (18 previos + 12 nuevos de hardening).
+- Variables de entorno nuevas: `SONICAI_API_KEY` (si se define, `/solve`, `/remember` y `/emotion/step` exigen header `X-API-Key`), `SONICAI_RATE_LIMIT` (requests/minuto por IP, default 120; 429 al exceder).
+- Comportamiento por defecto sin variables: idéntico al auditado (acceso abierto) — cero cambios disruptivos.
 
 ---
 

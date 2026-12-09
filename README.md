@@ -19,6 +19,10 @@ pytest -v                       # run the solver tests
 uvicorn api.main:app --reload   # start the API
 ```
 
+Variables de entorno opcionales:
+- `SONICAI_API_KEY` — si se define, `/solve`, `/remember` y `/emotion/step` exigen el header `X-API-Key`
+- `SONICAI_RATE_LIMIT` — requests por minuto por IP (default 120; 429 al exceder)
+
 ## Design notes
 - The solver is **deterministic and testable**; the LLM only fills prose.
 - `LLMBridge` takes a `completer` callable — plug any provider, no hard-wiring.
