@@ -9,7 +9,8 @@ from .narrative_solver import (
 )
 from .memory_store import MemoryRecord, MemoryStore
 from .emotional_engine import EmotionalEngine, EmotionVector
-from .llm_bridge import Completer, LLMBridge, LLMResponse
+from .llm_bridge import Completer, LLMBridge, LLMBridgeError, LLMResponse
+from .providers import CATALOG, OllamaCompleter, ProviderError, route_model
 
 __all__ = [
     "NarrativeGraph",
@@ -23,5 +24,10 @@ __all__ = [
     "EmotionVector",
     "Completer",
     "LLMBridge",
+    "LLMBridgeError",
     "LLMResponse",
+    "CATALOG",
+    "OllamaCompleter",
+    "ProviderError",
+    "route_model",
 ]

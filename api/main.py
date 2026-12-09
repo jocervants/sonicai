@@ -22,6 +22,13 @@ from cognitive import (
     SceneType,
     MemoryStore,
     EmotionalEngine,
+    SolverError,
+    LLMBridge,
+    LLMBridgeError,
+    CATALOG,
+    OllamaCompleter,
+    ProviderError,
+    route_model,
 )
 
 app = FastAPI(title="sonicai", version="0.1.0")
@@ -29,6 +36,7 @@ app = FastAPI(title="sonicai", version="0.1.0")
 # Shared singletons (swap for DI / DB in production).
 memory = MemoryStore(path="data/memory.json")
 emotion = EmotionalEngine()
+ollama = OllamaCompleter()
 
 
 def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
@@ -88,6 +96,11 @@ class RememberIn(BaseModel):
     tags: list[str] = []
     importance: float = Field(0.5, ge=0.0, le=1.0)
 
+class GenerateIn(BaseModel):
+    prompt: str
+    model: str | None = None
+    system: str | None = None
+
 # Routes
 
 @app.get("/health")
@@ -126,6 +139,73 @@ def recall(key: str):
 @app.get("/search")
 def search(q: str, top_k: int = 5):
     return [r.to_dict() for r in memory.search(q, top_k=top_k)]
+
+@app.get("/models")
+def models():
+    """Open-weight catalog with real Ollama install status."""
+    try:
+        installed = {_normalize_model(m) for m in ollama.list_installed()}
+        error = None
+    except ProviderError as e:
+        installed = set()
+        error = str(e)
+    return {
+        "host": ollama.host,
+        "error": error,
+        "catalog": [
+            {
+                "name": name,
+                "ref": ref,
+                "role": role,
+                "installed": _normalize_model(ref) in installed or any(
+                    _normalize_model(ref) in _normalize_model(m) or _normalize_model(m) in _normalize_model(ref)
+                    for m in installed
+                ),
+            }
+            for name, ref, role in CATALOG
+        ],
+        "installed": sorted(installed),
+    }
+
+def _normalize_model(name: str) -> str:
+    n = name.lower().removeprefix("ollama:")
+    return n[:-len(":latest")] if n.endswith(":latest") else n
+
+@app.post("/generate", dependencies=[Depends(require_api_key)])
+def generate(payload: GenerateIn):
+    """Free-text generation through the local model (Ollama)."""
+    try:
+        model = payload.model or ollama.auto_model()
+        text = ollama.chat(payload.prompt, model)
+    except ProviderError as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    return {"model": model, "text": text}
+
+@app.post("/scene-prose", dependencies=[Depends(require_api_key)])
+def scene_prose(payload: SolveIn):
+    """Solve the narrative order, then write the opening scene with the local model."""
+    graph = NarrativeGraph(title=payload.title, max_scenes=payload.max_scenes)
+    for s in payload.scenes:
+        graph.add(Scene(**s.model_dump()))
+    try:
+        ordered = NarrativeSolver(graph).solve()
+    except SolverError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    opening = ordered[0]
+    state = emotion.state
+    hint = f"{state.dominant()}" if state.magnitude() > 0.01 else "neutral"
+    try:
+        bridge = LLMBridge(completer=ollama)
+        resp = bridge.generate_scene_prose(opening, emotion_hint=hint)
+    except (ProviderError, LLMBridgeError) as e:
+        raise HTTPException(status_code=503, detail=str(e))
+    return {
+        "title": payload.title,
+        "order": [s.scene_id for s in ordered],
+        "scene": opening.to_dict(),
+        "emotion_hint": hint,
+        "prose": resp.text,
+    }
 
 @app.post("/emotion/step", dependencies=[Depends(require_api_key)])
 def emotion_step(intensity: float, valence: float = 0.0):

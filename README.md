@@ -22,6 +22,31 @@ uvicorn api.main:app --reload   # start the API
 Variables de entorno opcionales:
 - `SONICAI_API_KEY` — si se define, `/solve`, `/remember` y `/emotion/step` exigen el header `X-API-Key`
 - `SONICAI_RATE_LIMIT` — requests por minuto por IP (default 120; 429 al exceder)
+- `OLLAMA_HOST` — host del servidor Ollama local (default `http://127.0.0.1:11434`)
+- `SONICAI_OLLAMA_MODEL` — modelo fijo; si no se define, se enruta automáticamente por rol según el catálogo
+
+## Modelo local (Ollama)
+
+sonicai genera prosa con **modelos de pesos abiertos ejecutados 100% en tu máquina** vía
+[Ollama](https://ollama.com) — sin claves de API ni nube. El catálogo y el enrutamiento por rol
+provienen del catálogo del propio autor (`aiWei` / Cognitia Plus). Los pesos pertenecen a sus
+autores originales (Meta, Alibaba/Qwen, DeepSeek, cognitivecomputations); revisa su licencia
+antes de instalar cada modelo.
+
+```bash
+ollama serve                                                  # arranca el runtime local
+ollama pull hf.co/bartowski/Meta-Llama-3.1-8B-Instruct-abliterated-GGUF:Q4_K_M
+uvicorn api.main:app --reload
+```
+
+Endpoints del modelo local:
+- `GET /models` — catálogo con estado real de instalación (deriva de Ollama, nunca se asume)
+- `POST /generate` — `{"prompt": "..."}` → texto del modelo (enruta por rol si no se fija modelo)
+- `POST /scene-prose` — resuelve el orden narrativo y escribe la escena inicial con el modelo local
+
+Si Ollama no está corriendo, `/models` responde 200 con `error` y el catálogo marcado no
+instalado; `/generate` y `/scene-prose` responden 503 con el motivo. Los tests ejercen el
+contrato HTTP con un motor simulado, no inferencia real.
 
 ## Design notes
 - The solver is **deterministic and testable**; the LLM only fills prose.
